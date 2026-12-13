@@ -112,3 +112,16 @@ nav button[aria-current] { color: var(--blanc); border-color: var(--blanc); font
 }
 @media (prefers-reduced-motion: reduce) { .roue svg { transition-duration: .01s; } }
 dialog #message { bottom: auto; top: 14px; }
+
+/* photos, vidéos, audios */
+.media { border-top: 1px solid var(--trait); padding: 10px 0 14px; }
+.media-tete { display: flex; justify-content: space-between; align-items: center; min-height: 40px; }
+.media img, .media video { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: var(--fond2); }
+.media audio { width: 100%; }
+.lien { color: var(--gris); text-decoration: underline; text-underline-offset: 3px; padding: 9px 0; font-size: 15px; }
+.lien:hover { color: var(--blanc); }
+.fichier { position: relative; cursor: pointer; }
+.fichier input { position: absolute; inset: 0; opacity: 0; width: 100%; min-height: 0; padding: 0; cursor: pointer; font-size: 0; }
+.fichier:focus-within { outline: 2px solid var(--blanc); outline-offset: 2px; }
+#medias .actions { margin-top: 12px; }
+#micro { font-variant-numeric: tabular-nums; }

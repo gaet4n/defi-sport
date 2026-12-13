@@ -1,7 +1,6 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const h = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const SPORTS = ["Parkour", "Muscu", "Course", "Vélo", "Poids du corps", "Autre"];
 const GAGES_DEPART = ["100 pompes dans la journée", "Offrir un café à l'autre", "Douche froide de 2 minutes", "50 burpees d'affilée", "Une journée sans réseaux sociaux", "Footing à 6 h du matin"];
 const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 
@@ -48,13 +47,13 @@ async function synchro() {
       B()[k] = v; change = true;
       M.dirty = M.dirty.filter((x) => x !== k);
     }
-    M.rev = d.rev; garder();
+    M.rev = d.rev; M.medias = !!d.medias; garder();
     if (d.refuses.length) dire("Un texte est trop long, il n'a pas été partagé.");
     if (M.dirty.length) encore = true;
     if (reseau !== "ok") { reseau = "ok"; change = true; }
   } catch { encore = false; if (reseau !== "non") { reseau = "non"; change = true; } }
   enCours = false;
-  if (change) dessiner(true);
+  if (change) { dessiner(true); dessinerMedias(); }
   if (encore) synchro();
 }
 setInterval(() => document.hidden || synchro(), 20000);
@@ -152,7 +151,7 @@ function pageSemaine() {
   const toutes = L.vivants(B(), "s:").sort((a, b) => a.id.localeCompare(b.id));
   const attente = toutes.filter((s) => s.p === o && L.etatSeance(B(), s) === "attente");
   let out = "";
-  if (attente.length) out += `<section class="alerte" aria-label="À confirmer">${attente.map((s) => `<div class="ligne"><div><b>${h(nom(o))}, ${h(s.sport)}</b> <span class="gris petit">${court(s.d)}, ${+s.dur || 0} min</span>${s.perf ? `<p>${h(s.perf)}</p>` : '<p class="gris">Aucune perf notée</p>'}</div>${reponses(s.id, s.f)}</div>`).join("")}</section>`;
+  if (attente.length) out += `<section class="alerte" aria-label="À confirmer">${attente.map((s) => `<div class="ligne"><div><b>${h(nom(o))}, ${h(s.sport)}</b> <span class="gris petit">${court(s.d)}, ${+s.dur || 0} min</span>${s.perf ? `<p>${h(s.perf)}</p>` : '<p class="gris">Aucune perf notée</p>'}${nbFichiers(s.id) ? `<button class="lien" data-a="fiche" data-v="${h(s.id)}">Voir ${nbFichiers(s.id)}</button>` : ""}</div>${reponses(s.id, s.f)}</div>`).join("")}</section>`;
   out += `<div class="semaine"><button class="fleche" data-a="sem" data-v="-7" aria-label="Semaine précédente" ${w <= B().cfg.start ? "disabled" : ""}>‹</button>
     <div><h1>Semaine ${numero(w)}</h1><span class="gris petit">${court(w)} au ${court(L.plus(w, 6))}</span></div>
     <button class="fleche" data-a="sem" data-v="7" aria-label="Semaine suivante">›</button></div>
@@ -176,7 +175,7 @@ function pageJournal() {
   const sem = L.semainesFinies(B(), auj()).reverse(), o = L.autre(M.moi);
   const cel = (p, w) => { const b = L.bilan(B(), p, w); return `<td>${b.ok} / ${b.but}${b.attente ? ` (+${b.attente} à confirmer)` : ""}</td><td>${b.manque || "Aucun"}</td>`; };
   return `<h2>Perfs</h2><div class="choix">${[["tous", "Tous"], [M.moi, nom(M.moi)], [o, nom(o)]].map(([k, t]) => `<label><input type="radio" name="filtre" value="${k}" ${k === filtre ? "checked" : ""}><span>${h(t)}</span></label>`).join("")}</div>
-    ${l.map((s) => `<button class="ligne ouvrir" style="width:100%" data-a="fiche" data-v="${h(s.id)}">${caseHtml(L.etatSeance(B(), s))}<div><b>${h(s.sport)}</b> <span class="gris petit">${h(nom(s.p))}, ${court(s.d)}, ${+s.dur || 0} min</span>${s.perf ? `<p>${h(s.perf)}</p>` : ""}</div></button>`).join("") || '<p class="vide-txt">Coche une séance et note ta perf : elle apparaîtra ici.</p>'}
+    ${l.map((s) => `<button class="ligne ouvrir" style="width:100%" data-a="fiche" data-v="${h(s.id)}">${caseHtml(L.etatSeance(B(), s))}<div><b>${h(s.sport)}</b> <span class="gris petit">${h(nom(s.p))}, ${court(s.d)}, ${+s.dur || 0} min${nbFichiers(s.id) ? ", " + nbFichiers(s.id) : ""}</span>${s.perf ? `<p>${h(s.perf)}</p>` : ""}</div></button>`).join("") || '<p class="vide-txt">Coche une séance et note ta perf : elle apparaîtra ici.</p>'}
     <h2>Semaines terminées</h2>${sem.length ? `<div class="defile"><table><thead><tr><th>Semaine</th><th>${h(nom(M.moi))}</th><th>Gages</th><th>${h(nom(o))}</th><th>Gages</th></tr></thead><tbody>${sem.map((w) => `<tr><td>${numero(w)}</td>${cel(M.moi, w)}${cel(o, w)}</tr>`).join("")}</tbody></table></div>` : '<p class="vide-txt">Le bilan de chaque semaine arrive ici le dimanche à minuit.</p>'}`;
 }
 
@@ -214,37 +213,41 @@ function pageReglages() {
 const titre = (t) => `<div class="titre"><h2>${h(t)}</h2><button type="button" data-a="fermer" aria-label="Fermer">×</button></div>`;
 let ouverte = null;
 function ouvrirFiche(id, d, focus) {
-  const s = id ? { id, ...B()["s:" + id] } : { id: null, p: M.moi, d, sport: SPORTS[0], dur: B().cfg.dur, plan: "", perf: "", f: 0 };
+  const s = id ? { id, ...B()["s:" + id] } : { id: null, p: M.moi, d, sport: "", dur: B().cfg.dur, plan: "", perf: "", f: 0 };
   const e = id ? L.etatSeance(B(), s) : "prevu";
   ouverte = s;
   if (s.p !== M.moi) {
     fiche.innerHTML = titre(`${nom(s.p)}, ${s.sport}`) + `<p class="gris">${long(s.d)}, ${+s.dur || 0} min. ${MOTS[e]}.</p>
-      <h2>Au programme</h2><p class="lu">${h(s.plan) || "Rien de noté"}</p><h2>Perf</h2><p class="lu">${h(s.perf) || "Rien de noté"}</p>${e === "attente" ? reponses(s.id, s.f) : ""}`;
+      <h2>Au programme</h2><p class="lu">${h(s.plan) || "Rien de noté"}</p><h2>Perf</h2><p class="lu">${h(s.perf) || "Rien de noté"}</p>${zoneMedias(s)}${e === "attente" ? reponses(s.id, s.f) : ""}`;
   } else {
     const fige = e === "ok", futur = s.d > auj();
     fiche.innerHTML = `<form id="seance">${titre(id ? "Ma séance" : "Nouvelle séance")}<p class="gris petit">${id ? MOTS[e] : ""}${fige ? ` par ${h(nom(L.autre(M.moi)))}` : ""}</p>
-      <fieldset ${fige ? "disabled" : ""}><legend>Sport</legend><div class="choix">${SPORTS.map((x) => `<label><input type="radio" name="sport" value="${x}" ${x === s.sport ? "checked" : ""}><span>${x}</span></label>`).join("")}</div>
+      <fieldset ${fige ? "disabled" : ""}><label class="champ"><span>Sport</span><input name="sport" required maxlength="40" autocomplete="off" value="${h(s.sport)}"></label>
       <div class="deux"><label class="champ"><span>Jour</span><input type="date" name="d" required min="${B().cfg.start}" value="${h(s.d)}"></label>
       <label class="champ"><span>Durée (min)</span><input type="number" inputmode="numeric" name="dur" min="1" max="600" required value="${+s.dur}"></label></div></fieldset>
       <label class="champ"><span>Au programme</span><textarea name="plan" maxlength="600">${h(s.plan)}</textarea></label>
       <label class="champ"><span>Ma perf</span><textarea id="perf" name="perf" maxlength="2500">${h(s.perf)}</textarea></label>
+      ${zoneMedias(s)}
       <div class="actions">${id ? '<button type="button" class="btn" data-a="supprimer">Supprimer</button>' : ""}
       ${e === "attente" ? '<button type="button" class="btn" data-a="decocher">Décocher</button>' : ""}
       ${(e === "prevu" || e === "refus") && !futur ? '<button type="submit" class="btn" name="fait" value="1">Séance faite</button>' : ""}
       <button type="submit" class="btn plein">Enregistrer</button></div></form>`;
   }
   if (!fiche.open) fiche.showModal();
+  dessinerMedias();
   if (focus) $("#perf")?.focus();
 }
 function enregistrer(form, fait) {
   const f = new FormData(form), s = B()["s:" + ouverte.id] || ouverte;
-  const n = { p: M.moi, d: f.get("d") || s.d, sport: f.get("sport") || s.sport, dur: +(f.get("dur") || s.dur), plan: f.get("plan").trim(), perf: f.get("perf").trim(), f: s.f || 0 };
+  const n = { p: M.moi, d: f.get("d") || s.d, sport: (f.get("sport") || "").trim() || s.sport, dur: +(f.get("dur") || s.dur), plan: f.get("plan").trim(), perf: f.get("perf").trim(), f: s.f || 0 };
   const futur = n.d > auj();
   if (fait) n.f = Date.now();
   if (futur) n.f = 0; // une séance déplacée dans le futur n'est plus faite
   fiche.close();
   vue = L.lundi(n.d);
-  ecrire("s:" + (ouverte.id || nouvelId()), n);
+  const id = ouverte.id || nouvelId();
+  ecrire("s:" + id, n);
+  if (fait && !futur && M.medias) ouvrirFiche(id); // pour joindre une photo, une vidéo ou un audio
   dire(fait && !futur ? `Fait. ${nom(L.autre(M.moi))} doit confirmer.` : "Enregistré");
 }
 
@@ -296,7 +299,10 @@ const actions = {
   decocher() { const k = "s:" + ouverte.id; fiche.close(); ecrire(k, { ...B()[k], f: 0 }); },
   supprimer(v, b) {
     if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = "Supprimer pour de bon ?"; return; }
-    fiche.close(); ecrire("s:" + ouverte.id, { x: 1 });
+    fiche.close();
+    for (const m of mediasDe(ouverte.id)) { ecrire("m:" + m.id, { x: 1 }); oublierMedia(m.id); }
+    for (const [id, e] of envois) if (e.s === ouverte.id) annulerEnvoi(id);
+    ecrire("s:" + ouverte.id, { x: 1 });
   },
   repondre(v, b) { if (fiche.open) fiche.close(); ecrire("c:" + v, { f: +b.dataset.f, ok: +b.dataset.ok }); dire(+b.dataset.ok ? "Confirmé" : "Refusé"); },
   roue: ouvrirRoue,
@@ -346,4 +352,4 @@ document.addEventListener("submit", (e) => {
 // Sur iPhone, l'icône d'accueil doit garder le lien complet : pas de manifeste.
 if (!/iPhone|iPad/.test(navigator.userAgent)) document.head.insertAdjacentHTML("beforeend", '<link rel="manifest" href="manifest.webmanifest">');
 if ("serviceWorker" in navigator && location.hostname !== "localhost") navigator.serviceWorker.register("sw.js");
-dessiner(); synchro();
+addEventListener("DOMContentLoaded", () => { dessiner(); synchro(); }); // après medias.js
