@@ -3,7 +3,7 @@
 // puis gardés sur le téléphone après le premier téléchargement.
 const MORCEAU = 4 * 1024 * 1024, MAX = 100 * 1024 * 1024;
 const GENRES = { image: "Photo", video: "Vidéo", audio: "Audio" };
-const envois = new Map(); // id → { s, genre, blob, i, n, etat }
+const envois = new Map(); // id → { s, genre, blob, faits (morceaux arrivés), n, etat }
 const adresses = new Map(); // id → adresse locale du fichier prêt à lire
 const chargements = new Map(); // id → pourcentage, ou "non" si échec
 const mediasDe = (s) => L.vivants(B(), "m:").filter((m) => m.s === s).sort((a, b) => a.id.localeCompare(b.id));
@@ -14,7 +14,7 @@ const nbFichiers = (s) => { const n = mediasDe(s).length; return n ? `${n} fichi
 async function demander(corps, essais = 3) {
   for (let k = 1; ; k++) {
     try {
-      const r = await fetch(adresse(), { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(corps), signal: AbortSignal.timeout(120000) });
+      const r = await fetch(adresse(), { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(corps), signal: AbortSignal.timeout(240000) });
       const d = await r.json();
       if (d.plein) return d;
       if (!d.ok) throw new Error("refus");
@@ -24,6 +24,15 @@ async function demander(corps, essais = 3) {
       await new Promise((f) => setTimeout(f, 1500 * k));
     }
   }
+}
+// Google est lent morceau par morceau : on en traite trois à la fois. Attend que tous soient finis avant de signaler un échec.
+async function parTrois(numeros, tache) {
+  let arret = false;
+  const file = [...numeros], suivre = async () => {
+    while (file.length && !arret) { try { if ((await tache(file.shift())) === false) arret = true; } catch (e) { arret = true; throw e; } }
+  };
+  const rate = (await Promise.allSettled([suivre(), suivre(), suivre()])).find((x) => x.status === "rejected");
+  if (rate) throw rate.reason;
 }
 const enTexte = (blob) => new Promise((ok, non) => {
   const l = new FileReader();
@@ -48,7 +57,7 @@ async function ajouterFichier(s, fichier) {
   if (blob.size > MAX) return dire("Fichier trop lourd : 100 Mo au maximum, soit environ 1 minute de vidéo.");
   if (!blob.size) return dire("Le fichier est vide.");
   const id = nouvelId();
-  envois.set(id, { s, genre, blob, i: 0, n: Math.ceil(blob.size / MORCEAU), etat: "envoi" });
+  envois.set(id, { s, genre, blob, faits: new Set(), n: Math.ceil(blob.size / MORCEAU), etat: "envoi" });
   M.enVol = [...(M.enVol || []), id]; garder();
   adresses.set(id, URL.createObjectURL(blob));
   envoyer(id);
@@ -57,19 +66,24 @@ async function envoyer(id) {
   const e = envois.get(id);
   e.etat = "envoi"; dessinerMedias();
   try {
-    while (e.i < e.n) {
-      const data = await enTexte(e.blob.slice(e.i * MORCEAU, (e.i + 1) * MORCEAU));
-      const r = await demander({ media: "ecrire", id, i: e.i, data });
-      if (!envois.has(id)) return ecrire("m:" + id, { x: 1 }); // annulé entre-temps : le serveur efface les morceaux
-      if (r.plein) { annulerEnvoi(id); return dire("L'espace prévu pour les fichiers est plein. Supprimes-en quelques-uns."); }
-      e.i++; dessinerMedias();
-    }
+    let plein = false;
+    await parTrois([...Array(e.n).keys()].filter((i) => !e.faits.has(i)), async (i) => {
+      const data = await enTexte(e.blob.slice(i * MORCEAU, (i + 1) * MORCEAU));
+      if (!envois.has(id)) return false;
+      const r = await demander({ media: "ecrire", id, i, data });
+      if (r.plein) { plein = true; return false; }
+      e.faits.add(i); dessinerMedias();
+      return envois.has(id);
+    });
+    if (!envois.has(id)) return ecrire("m:" + id, { x: 1 }); // annulé entre-temps : le serveur efface les morceaux
+    if (plein) { annulerEnvoi(id); return dire("L'espace prévu pour les fichiers est plein. Supprimes-en quelques-uns."); }
     envois.delete(id); finEnvoi(id);
     const s = B()["s:" + e.s];
     ecrire("m:" + id, !s || s.x ? { x: 1 } : { s: e.s, p: M.moi, t: e.blob.type.split(";")[0], n: e.n, o: e.blob.size });
     if (!$("#medias")) dire(`${GENRES[e.genre]} : envoi terminé`);
   } catch {
-    if (envois.has(id)) e.etat = "non";
+    if (!envois.has(id)) return ecrire("m:" + id, { x: 1 });
+    e.etat = "non";
     if (!$("#medias")) dire("Envoi interrompu. Rouvre la séance pour réessayer.");
   }
   dessinerMedias();
@@ -88,11 +102,12 @@ async function charger(m) {
     let blob = await (await cache.match(cle))?.blob();
     if (!blob) {
       const parts = [];
-      for (let i = 0; i < m.n; i++) {
+      let recus = 0;
+      await parTrois(Array(m.n).keys(), async (i) => {
         const { data } = await demander({ media: "lire", id: m.id, i });
-        parts.push(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
-        chargements.set(m.id, Math.round(((i + 1) / m.n) * 100)); dessinerMedias();
-      }
+        parts[i] = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        chargements.set(m.id, Math.round((++recus / m.n) * 100)); dessinerMedias();
+      });
       blob = new Blob(parts, { type: m.t });
       cache.put(cle, new Response(blob)).catch(() => {}); // téléphone plein : tant pis
     }
@@ -149,7 +164,7 @@ function dessinerMedias() {
   });
   for (const [id, e] of envois) if (e.s === s.id) liste.push(ligne(id, e.genre, e.etat === "non"
     ? `<button type="button" class="btn" data-a="renvoyer" data-v="${id}">Envoi interrompu, réessayer</button>`
-    : `<p class="petit">Envoi ${Math.round((e.i / e.n) * 100)} %. Garde la page ouverte.</p>`, `<button type="button" class="lien" data-a="annulerenvoi" data-v="${id}">Annuler</button>`));
+    : `<p class="petit">Envoi ${Math.round((e.faits.size / e.n) * 100)} %. Garde la page ouverte.</p>`, `<button type="button" class="lien" data-a="annulerenvoi" data-v="${id}">Annuler</button>`));
   const bouton = (accept, texte) => `<label class="btn fichier">${texte}<input type="file" accept="${accept}" data-fichier></label>`;
   const ajout = mien && M.medias ? `<div class="actions">${bouton("image/*", "Photo")}${bouton("video/*", "Vidéo")}<button type="button" class="btn ${micro ? "plein" : ""}" id="micro" data-a="micro">${micro ? "Arrêter " + (micro.texte || "") : "Micro"}</button>${bouton("audio/*", "Fichier audio")}</div>` : "";
   const html = `<h2>Photo, vidéo, audio</h2>${liste.join("")}${ajout}`;
