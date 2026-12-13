@@ -15,7 +15,8 @@ const lien = new URLSearchParams(location.hash.slice(1));
 if (/^[\w-]{4,200}$/.test(lien.get("s") || "") && lien.get("s") !== M.lien) {
   M.lien = lien.get("s"); M.rev = 0; M.dirty = Object.keys(M.base);
 }
-if (!M.moi && ["a", "b"].includes(lien.get("p"))) M.moi = lien.get("p");
+if (["a", "b"].includes(lien.get("p"))) M.moi = lien.get("p"); // le lien ouvert décide toujours du joueur
+addEventListener("hashchange", () => location.reload());
 garder();
 
 function ecrire(k, v) {
@@ -288,7 +289,7 @@ function ouvrirRoue(id) {
 const actions = {
   onglet: (v) => { onglet = v; vue = null; dessiner(); scrollTo(0, 0); },
   sem: (v) => { vue = L.plus(semaineVue(), +v); dessiner(); },
-  moi: (v) => { M.moi = v; garder(); dessiner(); },
+  moi: (v) => { M.moi = v; garder(); if (M.lien) history.replaceState(null, "", `#s=${M.lien}&p=${v}`); dessiner(); },
   resync: () => { reseau = ""; dessiner(); synchro(); },
   ajout: (v) => ouvrirFiche(null, v),
   fiche: (v) => ouvrirFiche(v),
