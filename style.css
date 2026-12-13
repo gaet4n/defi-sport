@@ -14,17 +14,16 @@ h1, h2 { font-family: var(--serre); font-weight: 600; line-height: 1.15; }
 h1 { font-size: 34px; } h2 { font-size: 22px; margin: 32px 0 10px; }
 .gris { color: var(--gris); } .petit { font-size: 14px; }
 
-/* score */
-.duel { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 0 18px; padding: 20px 0 16px; }
-.duel i { background: var(--trait); }
-.camp:last-child { text-align: right; }
-.camp b { display: block; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.camp strong { display: block; font: 700 clamp(92px, 25vw, 168px)/.88 var(--serre); font-variant-numeric: tabular-nums; margin: 8px 0 12px; }
-.jauge { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+/* où en est chacun cette semaine */
+.duel { display: flex; justify-content: space-between; gap: 18px; padding: 16px 0 14px; border-bottom: 1px solid var(--trait); }
+.camp { min-width: 0; } .camp:last-child { text-align: right; }
+.camp b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 7px; }
+.jauge { display: flex; gap: 5px; flex-wrap: wrap; }
 .camp:last-child .jauge { flex-direction: row-reverse; }
-.serie { margin-top: 8px; }
-.temps { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-block: 1px solid var(--trait); padding: 11px 0; }
-.temps output { font: 600 21px var(--serre); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.score { margin-bottom: 12px; } .score b { margin: 0; }
+.camp strong { display: block; font: 700 40px/1.15 var(--serre); font-variant-numeric: tabular-nums; }
+#rebours { font-variant-numeric: tabular-nums; white-space: nowrap; }
+details { margin-top: 32px; } summary { color: var(--gris); cursor: pointer; padding: 10px 0; font-size: 15px; }
 
 /* case : vide = prévue, hachurée = à confirmer, pleine = validée */
 .case { flex: none; display: inline-block; width: 20px; height: 20px; border: 1.5px solid var(--blanc); }
@@ -83,6 +82,7 @@ textarea { min-height: 84px; resize: vertical; display: block; } #perf { min-hei
 .choix span { display: block; border: 1px solid var(--trait2); padding: 9px 13px; cursor: pointer; }
 .choix input:checked + span { background: var(--blanc); color: #000; border-color: var(--blanc); }
 .choix input:focus-visible + span { outline: 2px solid var(--blanc); outline-offset: 2px; }
+.ligne > .lien { flex: none; min-height: 44px; }
 form.ajouter { display: flex; gap: 8px; margin-top: 14px; }
 .bloc { max-width: 560px; }
 

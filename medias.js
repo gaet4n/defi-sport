@@ -166,18 +166,19 @@ function dessinerMedias() {
     ? `<button type="button" class="btn" data-a="renvoyer" data-v="${id}">Envoi interrompu, réessayer</button>`
     : `<p class="petit">Envoi ${Math.round((e.faits.size / e.n) * 100)} %. Garde la page ouverte.</p>`, `<button type="button" class="lien" data-a="annulerenvoi" data-v="${id}">Annuler</button>`));
   const bouton = (accept, texte) => `<label class="btn fichier">${texte}<input type="file" accept="${accept}" data-fichier></label>`;
-  const ajout = mien && M.medias ? `<div class="actions">${bouton("image/*", "Photo")}${bouton("video/*", "Vidéo")}<button type="button" class="btn ${micro ? "plein" : ""}" id="micro" data-a="micro">${micro ? "Arrêter " + (micro.texte || "") : "Micro"}</button>${bouton("audio/*", "Fichier audio")}</div>` : "";
-  const html = `<h2>Photo, vidéo, audio</h2>${liste.join("")}${ajout}`;
+  const ajout = !mien || !M.medias ? "" : !ajoutMedia && !micro ? '<button type="button" class="lien" data-a="ajoutmedia">Joindre une photo, une vidéo ou un audio</button>' : `<div class="actions">${bouton("image/*", "Photo")}${bouton("video/*", "Vidéo")}<button type="button" class="btn ${micro ? "plein" : ""}" id="micro" data-a="micro">${micro ? "Arrêter " + (micro.texte || "") : "Micro"}</button>${bouton("audio/*", "Fichier audio")}</div>`;
+  const html = `${liste.join("")}${ajout}`;
   if (zone.dataset.html === html) return; // rien de neuf : ne pas couper une lecture en cours
   zone.dataset.html = html; zone.innerHTML = html;
 }
 document.addEventListener("change", (e) => {
   if (!e.target.matches("[data-fichier]")) return;
   const f = e.target.files[0]; e.target.value = "";
-  if (f) ajouterFichier(ouverte.id, f);
+  if (f) { ajoutMedia = false; ajouterFichier(ouverte.id, f); }
 });
 Object.assign(actions, {
-  micro: enregistrerAudio,
+  ajoutmedia() { ajoutMedia = true; dessinerMedias(); },
+  micro() { ajoutMedia = false; enregistrerAudio(); },
   renvoyer: (v) => envoyer(v),
   annulerenvoi: annulerEnvoi,
   voirmedia: (v) => { const m = mediasDe(ouverte.id).find((x) => x.id === v); if (m) charger(m); },
