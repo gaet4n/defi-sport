@@ -104,6 +104,10 @@ function accueil() {
     $("#page").innerHTML = `<h1 style="padding-top:80px">Tu es qui ?</h1><div class="actions" style="margin-top:22px">${["a", "b"].map((p) => `<button class="btn plein" data-a="moi" data-v="${p}">${h(nom(p))}</button>`).join("")}</div>`;
     return;
   }
+  if (M.lien && M.moi === "b") {
+    $("#page").innerHTML = `<h1 style="padding-top:80px">Défi sport</h1><p class="vide-txt">Le défi n'est pas encore lancé. Ton pote doit d'abord le créer avec son lien.</p><button class="btn plein" data-a="resync">Réessayer</button>`;
+    return;
+  }
   if ($("#creer")) return;
   $("#page").innerHTML = `<form id="creer" class="bloc" style="padding-top:44px"><h1>Défi sport</h1>
     <p class="gris" style="margin-top:8px">Une séance ratée, un gage.</p>
